@@ -1,9 +1,11 @@
 name: Security
 
+# No paths-ignore here: the secret scan and audits must see every change.
 on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   schedule:
     - cron: "17 6 * * 1"
 
@@ -11,10 +13,16 @@ permissions:
   contents: read
   pull-requests: read
 
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-latest
+    if: github.event.pull_request.draft != true
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,6 +35,8 @@ jobs:
   audit:
     name: Dependency audit (pip-audit)
     runs-on: ubuntu-latest
+    if: github.event.pull_request.draft != true
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +45,8 @@ jobs:
         with:
           version: "0.13.7"
           python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
       - run: uv sync --locked --extra dev
       # Audit every locked package (all extras), pinned with hashes, without pip resolving.
       - run: uv export --locked --all-extras --no-emit-project --format requirements-txt -o requirements-audit.txt
@@ -43,6 +55,8 @@ jobs:
   npm-audit:
     name: Dependency audit (npm, CDK CLI)
     runs-on: ubuntu-latest
+    if: github.event.pull_request.draft != true
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
